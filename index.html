@@ -173,6 +173,17 @@
     color: #d7f5ef;
   }
 
+  .date-lock-tag {
+    display: none;
+    background: #00473b;
+    border: 1px solid #6bd3c0;
+    color: #fff59d;
+    padding: 0 5px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+  }
+
   #storage-banner {
     display: none;
     background: #fff3cd;
@@ -311,7 +322,7 @@
     width: 100%;
     border-collapse: collapse;
     table-layout: fixed;
-    min-width: 720px;
+    min-width: 760px;
   }
 
   table.sale-grid thead th {
@@ -332,6 +343,10 @@
 
   table.sale-grid thead th.r {
     text-align: right;
+  }
+
+  table.sale-grid thead th.c {
+    text-align: center;
   }
 
   table.sale-grid tbody tr {
@@ -383,6 +398,11 @@
     text-align: right;
     font-family: var(--font-mono);
     font-weight: 600;
+  }
+
+  .grid-cell-input.exp {
+    text-align: center;
+    font-family: var(--font-mono);
   }
 
   .grid-cell-input.amt {
@@ -1309,6 +1329,7 @@
     </div>
     <div class="titlebar-menu">
       <button type="button" class="menu-btn" id="btn-menu-new">New [F2]</button>
+      <button type="button" class="menu-btn" id="btn-menu-save">Save [F10]</button>
       <button type="button" class="menu-btn" id="btn-menu-search">Search [F3]</button>
       <button type="button" class="menu-btn" id="btn-menu-cust">Party [F4]</button>
       <button type="button" class="menu-btn" id="btn-menu-cat">Catalogue</button>
@@ -1319,11 +1340,12 @@
 
   <!-- 2. GREEN SALE ENTRY TITLE BAR -->
   <div class="green-strip">
-    <div style="display:flex;align-items:center;gap:12px;">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
       <span class="green-brand">SS Solution</span>
       <span style="color:#8cd9cb;">|</span>
       <span class="green-title" id="teal-mode-title">SALE ENTRY</span>
       <span class="green-status" id="teal-bill-status">[NEW BILL]</span>
+      <span class="date-lock-tag" id="date-lock-tag"></span>
     </div>
     <div class="green-right">
       <span id="teal-store-meta">GSTIN: 21BNGPB0549H1ZK | DL: SUBWZ 206R, 207RC, 208RX</span>
@@ -1354,7 +1376,7 @@
     <div class="hdr-col">
       <div class="hdr-row">
         <label class="hdr-label" for="inv-date">Date:</label>
-        <input type="date" id="inv-date" class="erp-input w-date">
+        <input type="date" id="inv-date" class="erp-input w-date" title="Manual billing date stays locked for new bills until changed or browser refreshed">
         <label class="hdr-label sm" for="inv-gst-type">Bill Type:</label>
         <select id="inv-gst-type" class="erp-select w-type">
           <option value="GST">GST Invoice</option>
@@ -1373,23 +1395,25 @@
     </div>
   </section>
 
-  <!-- 4. WHITE PRODUCT TABLE WITH THIN GREY GRID BORDERS -->
+  <!-- 4. WHITE PRODUCT TABLE WITH THIN GREY GRID BORDERS (7 EXACT COLUMNS) -->
   <section class="grid-section" aria-label="Medicine entry grid">
     <div class="grid-scroll" id="grid-scroll">
       <table class="sale-grid" id="sale-grid">
         <colgroup>
-          <col style="width:38%;">
+          <col style="width:34%;">
+          <col style="width:11%;">
+          <col style="width:13%;">
+          <col style="width:9%;">
+          <col style="width:8%;">
           <col style="width:12%;">
-          <col style="width:14%;">
-          <col style="width:10%;">
-          <col style="width:12%;">
-          <col style="width:14%;">
+          <col style="width:13%;">
         </colgroup>
         <thead>
           <tr>
             <th>PRODUCT</th>
             <th>PACK</th>
             <th>BATCH</th>
+            <th class="c">EXP</th>
             <th class="r">QTY</th>
             <th class="r">M.R.P./S</th>
             <th class="r">AMOUNT</th>
@@ -1574,22 +1598,22 @@
   </div>
 </div>
 
-<!-- 2. VIEW PREVIOUS BILLS MODAL -->
+<!-- 2. VIEW PREVIOUS BILLS MODAL (PERMANENT LOCAL BILL HISTORY) -->
 <div class="modal-backdrop" id="modal-view">
   <div class="win-dialog">
     <div class="win-dialog-hdr">
-      <span>SALE REGISTER — VIEW &amp; REPRINT PREVIOUS BILLS</span>
+      <span>SALE REGISTER — PERMANENT LOCAL BILL HISTORY &amp; REPRINT</span>
       <button type="button" class="win-close" data-close="modal-view">X</button>
     </div>
     <div class="win-dialog-body">
       <div class="win-group">
         <div style="display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:6px;align-items:end;">
           <div class="dlg-field">
-            <label for="view-q">Search Bill No, Party, Mobile</label>
-            <input type="text" id="view-q" class="erp-input" placeholder="Type to search...">
+            <label for="view-q">Search Invoice No, Customer Name, Mobile</label>
+            <input type="text" id="view-q" class="erp-input" placeholder="Type invoice number or customer name...">
           </div>
           <div class="dlg-field">
-            <label for="view-date">Date</label>
+            <label for="view-date">Billing Date</label>
             <input type="date" id="view-date" class="erp-input">
           </div>
           <div class="dlg-field">
@@ -1605,7 +1629,7 @@
           <button type="button" class="win-btn-mini" id="btn-view-clear">Clear</button>
         </div>
         <div style="font-size:11.5px;color:var(--text-navy);display:flex;gap:14px;flex-wrap:wrap;">
-          <span>Bills: <strong id="view-cnt">0</strong></span>
+          <span>Saved Bills: <strong id="view-cnt">0</strong></span>
           <span>Total Value: <strong id="view-tot">0.00</strong></span>
           <span>Total Due: <strong id="view-due" style="color:var(--text-red);">0.00</strong></span>
         </div>
@@ -1615,13 +1639,14 @@
         <table class="dlg-tbl">
           <thead>
             <tr>
-              <th>Bill No</th>
-              <th>Date</th>
+              <th>Invoice No</th>
+              <th>Bill Date</th>
+              <th>Saved Time</th>
               <th>Customer / Party</th>
               <th>Mobile</th>
               <th>Type</th>
               <th>Mode</th>
-              <th style="text-align:right;">Bill Total</th>
+              <th style="text-align:right;">Grand Total</th>
               <th style="text-align:right;">Balance</th>
               <th style="text-align:center;">Actions</th>
             </tr>
@@ -2419,50 +2444,6 @@
     }
   };
 
-  /* ==================== STATE ==================== */
-  function createEmptyRow() {
-    return {
-      name: "",
-      pack: "",
-      salt: "",
-      manufacturer: "",
-      hsn: "",
-      batchNo: "",
-      expiry: "",
-      mrp: 0,
-      rate: 0,
-      qty: "",
-      free: 0,
-      discPct: 0,
-      gstPct: 12,
-      unitMode: "UNIT",
-      medId: null
-    };
-  }
-
-  const state = {
-    settings: cloneObj(DEFAULT_SETTINGS),
-    medicines: [],
-    customers: [],
-    savedInvoices: [],
-    rows: [createEmptyRow()],
-    activeRow: 0,
-    loadedInvoiceNo: null,
-    dirty: false,
-    amountReceivedManual: false,
-    notes: "",
-    amendments: [],
-    selectedPaper: "A4",
-    printTargetInvoice: null,
-    popup: {
-      open: false,
-      type: null,
-      rowIdx: -1,
-      items: [],
-      selIdx: 0
-    }
-  };
-
   /* ==================== HELPERS ==================== */
   function cloneObj(o) { return JSON.parse(JSON.stringify(o)); }
   function round2(n) { return Math.round((Number(n) + Number.EPSILON) * 100) / 100; }
@@ -2480,6 +2461,12 @@
     if (!iso) return "";
     const p = iso.split("-");
     return p.length === 3 ? (p[2] + "-" + p[1] + "-" + p[0]) : iso;
+  }
+  function fmtTimeShort(isoTs) {
+    if (!isoTs) return "—";
+    const d = new Date(isoTs);
+    if (isNaN(d.getTime())) return "—";
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   }
   function isExpiredStr(exp) {
     if (!exp || !exp.trim()) return false;
@@ -2504,7 +2491,7 @@
     t.textContent = msg;
     c.appendChild(t);
     document.getElementById("statusbar-info").textContent = msg;
-    setTimeout(() => { t.remove(); }, 3200);
+    setTimeout(() => { t.remove(); }, 3400);
   }
 
   function amountToWords(amount, prefix) {
@@ -2532,6 +2519,55 @@
     const pfx = prefix != null ? prefix : "Rupees ";
     return pfx + conv(rupees) + (paise > 0 ? " and " + two(paise) + " Paise" : "") + " Only";
   }
+
+  /* ==================== STATE ==================== */
+  function createEmptyRow() {
+    return {
+      name: "",
+      pack: "",
+      salt: "",
+      manufacturer: "",
+      hsn: "",
+      batchNo: "",
+      expiry: "",
+      mrp: 0,
+      rate: 0,
+      qty: "",
+      free: 0,
+      discPct: 0,
+      gstPct: 12,
+      unitMode: "UNIT",
+      medId: null
+    };
+  }
+
+  // lockedBillingDate stays in session memory only: resets to system date on browser refresh
+  const state = {
+    settings: cloneObj(DEFAULT_SETTINGS),
+    medicines: [],
+    customers: [],
+    savedInvoices: [],
+    rows: [createEmptyRow()],
+    activeRow: 0,
+    loadedInvoiceNo: null,
+    dirty: false,
+    amountReceivedManual: false,
+    notes: "",
+    amendments: [],
+    selectedPaper: "A4",
+    lockedBillingDate: todayIso(),
+    printTargetInvoice: null,
+    printIsReprintFromHistory: false,
+    pendingNewBillAfterPrint: false,
+    lastPrintedInvoiceNo: null,
+    popup: {
+      open: false,
+      type: null,
+      rowIdx: -1,
+      items: [],
+      selIdx: 0
+    }
+  };
 
   /* ==================== PACK SIZE PARSER & GST-INCLUSIVE CALCULATION ENGINE ==================== */
   function getStripPackSize(packStr) {
@@ -2577,9 +2613,7 @@
     return { gstType, isGst, taxMode };
   }
 
-  // GST-INCLUSIVE MRP CALCULATION:
-  // Medicine MRP already includes GST. Discount is applied first, then GST is extracted from the net MRP amount.
-  // Example: MRP ₹199.00, GST 12%, Disc 0% -> Taxable = 199 / 1.12 = ₹177.68, Total GST = ₹21.32 (CGST ₹10.66 + SGST ₹10.66), Final = ₹199.00.
+  // GST-INCLUSIVE MRP CALCULATION (preserved intact)
   function calcRow(r, isGst, taxMode) {
     const enteredQty = Number(r.qty) || 0;
     const free = Number(r.free) || 0;
@@ -2592,15 +2626,12 @@
     const packSize = unitMode === "STRIP" ? 1 : getStripPackSize(r.pack);
     const perUnitMrp = packSize > 0 ? (stripPrice / packSize) : stripPrice;
 
-    // Gross MRP value for entered quantity (GST-inclusive)
     const mrpVal = round2(perUnitMrp * enteredQty);
     const gross = mrpVal;
 
-    // Apply discount BEFORE extracting included GST
     const discountAmt = round2(gross * (discPct / 100));
     const netAmount = round2(gross - discountAmt);
 
-    // Extract included GST from netAmount (never add GST on top of MRP)
     let taxable = netAmount;
     let totalTax = 0;
     let cgst = 0;
@@ -2618,7 +2649,6 @@
       }
     }
 
-    // Final customer amount equals netAmount (taxable + totalTax === netAmount)
     const lineTotal = round2(taxable + cgst + sgst + igst);
 
     return {
@@ -2688,7 +2718,6 @@
 
     const gstTotal = round2(cgstTotal + sgstTotal + igstTotal);
     const addChg = round2(Math.max(0, Number(additionalCharges) || 0));
-    // Since GST is extracted from net MRP, taxableTotal + gstTotal === grossTotal - discountTotal (exact customer payable before addChg)
     const subtotal = round2(taxableTotal + gstTotal + addChg);
     const grandTotal = Math.round(subtotal);
     const roundOff = round2(grandTotal - subtotal);
@@ -2701,13 +2730,24 @@
     };
   }
 
-  /* ==================== STORE HEADER & INVOICE NUMBERING ==================== */
+  /* ==================== STORE HEADER, DATE LOCK INDICATOR & INVOICE NUMBERING ==================== */
   function applyHeaderMeta() {
     document.getElementById("tb-store-name").textContent = state.settings.storeName || "JYOTIRMAYEE MEDICAL STORE";
     const meta = [];
     if (state.settings.gstin) meta.push("GSTIN: " + state.settings.gstin);
     if (state.settings.dlNo) meta.push("DL: " + state.settings.dlNo);
     document.getElementById("teal-store-meta").textContent = meta.join(" | ") || "Medical Store Billing";
+  }
+
+  function updateDateLockBadge() {
+    const tag = document.getElementById("date-lock-tag");
+    const sysDate = todayIso();
+    if (state.lockedBillingDate && state.lockedBillingDate !== sysDate) {
+      tag.textContent = "DATE LOCKED: " + fmtDate(state.lockedBillingDate);
+      tag.style.display = "inline-block";
+    } else {
+      tag.style.display = "none";
+    }
   }
 
   function updateTealModeStrip() {
@@ -2720,6 +2760,7 @@
       titleEl.textContent = "SALE ENTRY";
       statusEl.textContent = state.dirty ? "[NEW BILL - UNSAVED]" : "[NEW BILL]";
     }
+    updateDateLockBadge();
   }
 
   function getSortedInvoices() {
@@ -2753,7 +2794,8 @@
   }
 
   /* ==================== SPREADSHEET RENDERING & NAVIGATION ==================== */
-  const COL_ORDER = ["name", "pack", "batchNo", "qty", "mrp"];
+  // Exact 7 columns: PRODUCT | PACK | BATCH | EXP | QTY | M.R.P./S | AMOUNT
+  const COL_ORDER = ["name", "pack", "batchNo", "expiry", "qty", "mrp"];
 
   function ensureTrailingBlankRow() {
     if (state.rows.length === 0) {
@@ -2782,6 +2824,7 @@
           <td><input type="text" class="grid-cell-input" data-row="${idx}" data-col="name" value="${esc(r.name)}" placeholder="${idx === state.rows.length - 1 ? "Type product / salt / barcode [F3]" : ""}" autocomplete="off"></td>
           <td><input type="text" class="grid-cell-input" data-row="${idx}" data-col="pack" value="${esc(r.pack)}" autocomplete="off"></td>
           <td><input type="text" class="grid-cell-input ${expBad ? "expired-cell" : ""}" style="font-family:var(--font-mono);" data-row="${idx}" data-col="batchNo" value="${esc(r.batchNo)}" autocomplete="off" title="${expBad ? "Expired batch (" + esc(r.expiry) + ")" : ""}"></td>
+          <td><input type="text" class="grid-cell-input exp ${expBad ? "expired-cell" : ""}" data-row="${idx}" data-col="expiry" value="${esc(r.expiry)}" placeholder="MM/YY" maxlength="7" autocomplete="off" title="${expBad ? "Expired (" + esc(r.expiry) + ")" : "Expiry MM/YY"}"></td>
           <td><input type="number" class="grid-cell-input num" data-row="${idx}" data-col="qty" value="${r.qty === "" ? "" : esc(r.qty)}" step="1" min="0"></td>
           <td><input type="number" class="grid-cell-input num" data-row="${idx}" data-col="mrp" value="${esc(displayMrp)}" step="0.01" min="0"></td>
           <td><input type="text" class="grid-cell-input amt" data-row="${idx}" data-col="amount" value="${r.name ? fmt(c.lineTotal) : ""}" readonly tabindex="-1" title="Net Amount (GST Included)"></td>
@@ -2790,7 +2833,7 @@
     });
 
     for (let f = state.rows.length; f < minVisualRows; f++) {
-      html += `<tr class="filler-row"><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td></tr>`;
+      html += `<tr class="filler-row"><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
     }
 
     tbody.innerHTML = html;
@@ -2847,6 +2890,19 @@
     gstEl.disabled = !isGst;
     document.getElementById("strip-salt").textContent = r.salt || "—";
     updateActiveRowBreakdown(c);
+  }
+
+  function syncRowExpiryHighlight(rowIdx, expVal) {
+    const bad = isExpiredStr(expVal);
+    const gridExp = document.querySelector(`#grid-tbody input[data-row="${rowIdx}"][data-col="expiry"]`);
+    const gridBatch = document.querySelector(`#grid-tbody input[data-row="${rowIdx}"][data-col="batchNo"]`);
+    if (gridExp) gridExp.classList.toggle("expired-cell", bad);
+    if (gridBatch) gridBatch.classList.toggle("expired-cell", bad);
+    if (rowIdx === state.activeRow) {
+      const stripExp = document.getElementById("strip-exp");
+      if (stripExp && document.activeElement !== stripExp) stripExp.value = expVal;
+      if (stripExp) stripExp.classList.toggle("exp-bad", bad);
+    }
   }
 
   function focusGridCell(rowIdx, colName) {
@@ -2967,7 +3023,7 @@
 
     let body = "";
     if (matches.length === 0) {
-      body = `<tr><td colspan="6" style="padding:6px;color:#555;">No match for "${esc(query)}". Press Enter to type manual medicine (enter actual batch &amp; expiry).</td></tr>`;
+      body = `<tr><td colspan="7" style="padding:6px;color:#555;">No match for "${esc(query)}". Press Enter to type manual medicine (enter actual batch &amp; expiry).</td></tr>`;
     } else {
       body = matches.map((m, i) => {
         const b0 = m.batches && m.batches.length ? m.batches[0] : null;
@@ -2978,6 +3034,7 @@
             <td>${esc(m.pack || "—")}</td>
             <td>${esc(m.manufacturer || "—")}</td>
             <td style="font-family:var(--font-mono);">${b0 ? esc(b0.batchNo || "—") : "—"}</td>
+            <td style="font-family:var(--font-mono);">${b0 ? esc(b0.expiry || "—") : "—"}</td>
             <td style="text-align:right;font-family:var(--font-mono);">${b0 ? fmt(priceVal) : "—"}</td>
             <td style="text-align:right;font-family:var(--font-mono);">${fmt(m.gstRate || 0)}%</td>
           </tr>
@@ -2988,7 +3045,7 @@
     pop.innerHTML = `
       <div class="popup-hdr"><span>ITEM LIST (Name / Salt / Barcode)</span><span>Enter: Select | Esc: Close</span></div>
       <table class="popup-tbl">
-        <thead><tr><th>PRODUCT / SALT</th><th>PACK</th><th>MFR</th><th>BATCH</th><th style="text-align:right;">M.R.P./S</th><th style="text-align:right;">GST%</th></tr></thead>
+        <thead><tr><th>PRODUCT / SALT</th><th>PACK</th><th>MFR</th><th>BATCH</th><th>EXP</th><th style="text-align:right;">M.R.P./S</th><th style="text-align:right;">GST%</th></tr></thead>
         <tbody>${body}</tbody>
       </table>
     `;
@@ -3102,7 +3159,7 @@
     focusGridCell(rowIdx, "qty");
   }
 
-  /* ==================== BILL PAYLOAD, VALIDATION & SAVE/MODIFY ==================== */
+  /* ==================== BILL PAYLOAD, VALIDATION & PERMANENT HISTORY SAVE ==================== */
   function buildInvoicePayload(amendReason) {
     const { gstType, isGst, taxMode } = getBillFlags();
     const addCharges = round2(Math.max(0, Number(document.getElementById("add-charges").value) || 0));
@@ -3113,10 +3170,10 @@
     const changeReturn = round2(Math.max(0, amountReceived - t.grandTotal));
 
     const amendments = cloneObj(state.amendments || []);
-    if (state.loadedInvoiceNo) {
+    if (state.loadedInvoiceNo && amendReason) {
       amendments.push({
         at: new Date().toISOString(),
-        reason: amendReason || "Bill modified via Sale Alteration"
+        reason: amendReason
       });
     }
 
@@ -3206,7 +3263,7 @@
   }
 
   async function saveOrModifyBill(amendReason) {
-    const payload = buildInvoicePayload(amendReason);
+    const payload = buildInvoicePayload(amendReason || (state.loadedInvoiceNo ? "Bill modified via Sale Alteration" : ""));
     const check = validateInvoice(payload);
     if (!check.ok) {
       showToast(check.msg, "error");
@@ -3214,28 +3271,30 @@
         const f = document.getElementById(check.focus);
         if (f) f.focus();
       }
-      return false;
+      return null;
     }
 
     try {
       const existing = await DB.get("invoices", payload.invoiceNo);
 
       if (!state.loadedInvoiceNo) {
+        // Never overwrite an existing invoice when saving a new bill
         if (existing) {
           showToast("Duplicate Bill No '" + payload.invoiceNo + "' already exists! Use a unique Bill No or press F2.", "error");
           document.getElementById("inv-no").focus();
           document.getElementById("inv-no").select();
-          return false;
+          return null;
         }
         await DB.add("invoices", payload);
         state.loadedInvoiceNo = payload.invoiceNo;
         state.amendments = payload.amendments;
-        showToast("Bill " + payload.invoiceNo + " saved successfully!", "success");
+        showToast("Bill " + payload.invoiceNo + " saved permanently in local history!", "success");
       } else {
+        // Explicit modification of the currently loaded invoice only — never overwrite another invoice
         if (payload.invoiceNo !== state.loadedInvoiceNo && existing) {
           showToast("Cannot rename to '" + payload.invoiceNo + "': Bill No already exists!", "error");
           document.getElementById("inv-no").focus();
-          return false;
+          return null;
         }
         const oldRec = await DB.get("invoices", state.loadedInvoiceNo);
         if (oldRec && oldRec.createdAt) payload.createdAt = oldRec.createdAt;
@@ -3247,7 +3306,7 @@
         }
         state.loadedInvoiceNo = payload.invoiceNo;
         state.amendments = payload.amendments;
-        showToast("Bill " + payload.invoiceNo + " modified & saved!", "success");
+        showToast("Bill " + payload.invoiceNo + " updated in local history!", "success");
       }
 
       if (payload.customerName && payload.customerName.toLowerCase() !== "walk-in customer") {
@@ -3269,10 +3328,10 @@
       state.savedInvoices = await DB.getAll("invoices");
       state.dirty = false;
       updateTealModeStrip();
-      return true;
+      return payload;
     } catch (err) {
       showToast("Storage error while saving: " + (err.message || "Unknown error"), "error");
-      return false;
+      return null;
     }
   }
 
@@ -3290,7 +3349,8 @@
 
     const nextNo = await generateNextInvoiceNo();
     document.getElementById("inv-no").value = nextNo;
-    document.getElementById("inv-date").value = todayIso();
+    // Manual Billing Date Lock: preserve the locked billing date across all new bills until changed or browser refreshed
+    document.getElementById("inv-date").value = state.lockedBillingDate || todayIso();
     document.getElementById("inv-gst-type").value = "GST";
     document.getElementById("inv-tax-mode").value = "INTRA";
     document.getElementById("inv-doctor").value = "";
@@ -3337,7 +3397,8 @@
     state.activeRow = 0;
 
     document.getElementById("inv-no").value = inv.invoiceNo;
-    document.getElementById("inv-date").value = inv.date || todayIso();
+    // Load the saved invoice's own billing date WITHOUT altering state.lockedBillingDate for future new bills
+    document.getElementById("inv-date").value = inv.date || state.lockedBillingDate || todayIso();
     document.getElementById("inv-gst-type").value = inv.gstType || (inv.isGst ? "GST" : "NONGST");
     document.getElementById("inv-tax-mode").value = inv.taxMode || "INTRA";
     document.getElementById("inv-doctor").value = inv.doctorName || "";
@@ -3575,7 +3636,7 @@
     openModal("modal-email");
   }
 
-  /* ==================== PRINT INVOICE RENDERER (A4 EXACT 10 COLUMNS + 80mm/58mm) ==================== */
+  /* ==================== PRINT INVOICE RENDERER & AUTOMATIC NEW BILL AFTER PRINT ==================== */
   function buildReferenceA4Html(inv) {
     const st = resolveInvoiceStore(inv);
     const isGst = !!inv.isGst;
@@ -3600,8 +3661,6 @@
     if (st.email) contactExtras.push("<span>E-Mail : " + esc(st.email) + "</span>");
     if (st.fssai) contactExtras.push("<span>FSSAI : " + esc(st.fssai) + "</span>");
 
-    // Medicine rows — EXACT 10 columns:
-    // SN | PRODUCT NAME | PACK | BATCH | EXP. | QTY | MRP | SGST | CGST | AMOUNT (GST-inclusive customer amount)
     const itemRowsHtml = inv.items.map((it, i) => {
       let sgstCell = "—";
       let cgstCell = "—";
@@ -3713,7 +3772,7 @@
             </tbody>
           </table>
 
-          <!-- 4 & 5. BOTTOM SPLIT: CENTERED GET WELL SOON + TERMS LEFT | TOTALS RIGHT -->
+          <!-- 4 & 5. BOTTOM SPLIT -->
           <div class="inv-ref-bottom">
             <div class="inv-ref-bot-left">
               <div class="inv-ref-msg-line">GET WELL SOON</div>
@@ -3842,15 +3901,35 @@
     return paper === "A4" ? buildReferenceA4Html(inv) : buildSimpleThermalHtml(inv, paper);
   }
 
-  function openPrintPreviewModal(invoiceObj, paperOverride) {
-    const inv = invoiceObj || buildInvoicePayload();
-    if (!inv.items || inv.items.length === 0) {
+  // Ensures current bill is saved cleanly in IndexedDB BEFORE opening print preview/printing
+  async function openPrintForCurrentBill() {
+    if (getActiveNonEmptyRows().length === 0) {
       showToast("Add at least one medicine item before printing.", "error");
       return;
     }
-    state.printTargetInvoice = inv;
+
+    let invoiceToPrint = null;
+    if (!state.loadedInvoiceNo || state.dirty) {
+      const saved = await saveOrModifyBill();
+      if (!saved) return; // Validation or duplicate error — never clear or print unsaved invalid bill
+      invoiceToPrint = saved;
+    } else {
+      const existing = await DB.get("invoices", state.loadedInvoiceNo);
+      invoiceToPrint = existing || buildInvoicePayload();
+    }
+
+    openPrintPreviewModal(invoiceToPrint, state.selectedPaper, false);
+  }
+
+  function openPrintPreviewModal(invoiceObj, paperOverride, isReprintFromHistory) {
+    if (!invoiceObj || !invoiceObj.items || invoiceObj.items.length === 0) {
+      showToast("No medicine items available to print.", "error");
+      return;
+    }
+    state.printTargetInvoice = invoiceObj;
+    state.printIsReprintFromHistory = !!isReprintFromHistory;
     if (paperOverride) state.selectedPaper = paperOverride;
-    document.getElementById("print-modal-invno").textContent = inv.invoiceNo;
+    document.getElementById("print-modal-invno").textContent = invoiceObj.invoiceNo;
     updatePrintPreviewPaper(state.selectedPaper);
     openModal("modal-print");
   }
@@ -3871,7 +3950,29 @@
     else pageStyle.textContent = "@page { size: A4 portrait; margin: 7mm; }";
 
     document.getElementById("print-area").innerHTML = renderPrintMarkup(state.printTargetInvoice, paper);
+
+    // Only auto-open a fresh blank bill when printing the active saved bill (not when reprinting from View history)
+    if (!state.printIsReprintFromHistory) {
+      state.pendingNewBillAfterPrint = true;
+      state.lastPrintedInvoiceNo = state.printTargetInvoice.invoiceNo;
+    } else {
+      state.pendingNewBillAfterPrint = false;
+      state.lastPrintedInvoiceNo = null;
+    }
+
     setTimeout(() => { window.print(); }, 60);
+  }
+
+  async function handleAfterPrint() {
+    if (!state.pendingNewBillAfterPrint) return;
+    state.pendingNewBillAfterPrint = false;
+    const prevNo = state.lastPrintedInvoiceNo;
+    state.lastPrintedInvoiceNo = null;
+
+    closeModal("modal-print");
+    await newBill(true);
+    const nextNo = document.getElementById("inv-no").value;
+    showToast("Bill " + (prevNo || "") + " saved in history. Ready for new bill " + nextNo + " (Use View or Previous to reprint).", "success");
   }
 
   /* ==================== MODALS: VIEW, CUSTOMER, CATALOGUE, STORE, BACKUP ==================== */
@@ -3911,14 +4012,15 @@
 
     const tbody = document.getElementById("view-tbody");
     if (list.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:14px;color:#555;">No saved bills found.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:14px;color:#555;">No saved bills found.</td></tr>';
       return;
     }
 
     tbody.innerHTML = list.map((inv) => `
       <tr>
         <td style="font-family:var(--font-mono);font-weight:700;color:var(--text-navy);">${esc(inv.invoiceNo)}</td>
-        <td>${esc(fmtDate(inv.date))}</td>
+        <td style="white-space:nowrap;">${esc(fmtDate(inv.date))}</td>
+        <td style="font-family:var(--font-mono);font-size:10.5px;white-space:nowrap;">${esc(fmtTimeShort(inv.createdAt))}</td>
         <td>${esc(inv.customerName)}</td>
         <td style="font-family:var(--font-mono);">${esc(inv.customerMobile || "—")}</td>
         <td>${inv.isGst ? "GST" : "Non-GST"}</td>
@@ -3927,7 +4029,7 @@
         <td style="text-align:right;font-family:var(--font-mono);${inv.balanceDue > 0 ? "color:var(--text-red);font-weight:700;" : ""}">${fmt(inv.balanceDue || 0)}</td>
         <td style="text-align:center;white-space:nowrap;">
           <button type="button" class="win-btn-mini" data-vact="open" data-no="${esc(inv.invoiceNo)}">Open</button>
-          <button type="button" class="win-btn-mini" data-vact="print" data-no="${esc(inv.invoiceNo)}">Print</button>
+          <button type="button" class="win-btn-mini" data-vact="print" data-no="${esc(inv.invoiceNo)}">Reprint</button>
           <button type="button" class="win-btn-mini" style="color:var(--text-red);" data-vact="del" data-no="${esc(inv.invoiceNo)}">Del</button>
         </td>
       </tr>
@@ -4174,6 +4276,7 @@
   /* ==================== EVENT BINDINGS ==================== */
   function bindEvents() {
     document.getElementById("btn-menu-new").addEventListener("click", () => newBill(false));
+    document.getElementById("btn-menu-save").addEventListener("click", () => saveOrModifyBill());
     document.getElementById("btn-menu-search").addEventListener("click", () => {
       const idx = state.activeRow >= 0 ? state.activeRow : state.rows.length - 1;
       focusGridCell(idx, "name");
@@ -4186,7 +4289,19 @@
     document.getElementById("btn-menu-store").addEventListener("click", openStoreModal);
     document.getElementById("btn-menu-backup").addEventListener("click", openBackupModal);
 
-    ["inv-no", "inv-date", "inv-doctor", "cust-name", "cust-mobile", "cust-address"].forEach((id) => {
+    // Manual Billing Date Lock handler: locks user's manually selected date for subsequent new bills
+    const dateInput = document.getElementById("inv-date");
+    const onManualDateChange = () => {
+      if (dateInput.value) {
+        state.lockedBillingDate = dateInput.value;
+      }
+      state.dirty = true;
+      updateTealModeStrip();
+    };
+    dateInput.addEventListener("change", onManualDateChange);
+    dateInput.addEventListener("input", onManualDateChange);
+
+    ["inv-no", "inv-doctor", "cust-name", "cust-mobile", "cust-address"].forEach((id) => {
       document.getElementById(id).addEventListener("input", () => {
         state.dirty = true;
         updateTealModeStrip();
@@ -4246,6 +4361,9 @@
         r.pack = inp.value;
       } else if (col === "batchNo") {
         r.batchNo = inp.value;
+      } else if (col === "expiry") {
+        r.expiry = inp.value;
+        syncRowExpiryHighlight(rIdx, r.expiry);
       } else if (col === "qty") {
         r.qty = inp.value === "" ? "" : Number(inp.value);
       } else if (col === "mrp") {
@@ -4364,7 +4482,9 @@
       const r = state.rows[state.activeRow];
       if (r) {
         r.expiry = e.target.value;
-        e.target.classList.toggle("exp-bad", isExpiredStr(r.expiry));
+        const gridExp = document.querySelector(`#grid-tbody input[data-row="${state.activeRow}"][data-col="expiry"]`);
+        if (gridExp) gridExp.value = r.expiry;
+        syncRowExpiryHighlight(state.activeRow, r.expiry);
         state.dirty = true;
         updateTealModeStrip();
       }
@@ -4399,7 +4519,7 @@
     // Bottom Action Bar
     document.getElementById("btn-act-next").addEventListener("click", actionNext);
     document.getElementById("btn-act-modify").addEventListener("click", () => saveOrModifyBill());
-    document.getElementById("btn-act-print").addEventListener("click", () => openPrintPreviewModal(null, state.selectedPaper));
+    document.getElementById("btn-act-print").addEventListener("click", openPrintForCurrentBill);
     document.getElementById("btn-act-delete").addEventListener("click", actionDelete);
     document.getElementById("btn-act-cancel").addEventListener("click", () => newBill(false));
     document.getElementById("btn-act-view").addEventListener("click", openViewModal);
@@ -4412,6 +4532,9 @@
       newBill(false);
     });
     document.getElementById("btn-act-prev").addEventListener("click", actionPrevious);
+
+    // Browser print lifecycle listener for automatic new bill after print dialog closes
+    window.addEventListener("afterprint", handleAfterPrint);
 
     // Summary Inputs
     document.getElementById("pay-mode").addEventListener("change", () => {
@@ -4463,11 +4586,12 @@
       const inv = state.savedInvoices.find((x) => x.invoiceNo === no);
       if (!inv) return;
       if (act === "open") {
+        if (state.dirty && getActiveNonEmptyRows().length > 0 && !confirm("Discard unsaved changes on current bill and open " + no + "?")) return;
         closeModal("modal-view");
         loadInvoiceToScreen(inv);
       } else if (act === "print") {
         closeModal("modal-view");
-        openPrintPreviewModal(inv, state.selectedPaper);
+        openPrintPreviewModal(inv, state.selectedPaper, true);
       } else if (act === "del") {
         if (!confirm("Delete saved bill " + no + "?")) return;
         await DB.delete("invoices", no);
@@ -4626,7 +4750,7 @@
         saveOrModifyBill();
       } else if ((e.ctrlKey || e.metaKey) && (e.key === "p" || e.key === "P")) {
         e.preventDefault();
-        openPrintPreviewModal(null, state.selectedPaper);
+        openPrintForCurrentBill();
       } else if (e.key === "Escape") {
         closePopup();
         closeAllModals();
@@ -4643,6 +4767,7 @@
       <td><input type="text" class="grid-cell-input" data-row="${idx}" data-col="name" value="" placeholder="Type product / salt / barcode [F3]" autocomplete="off"></td>
       <td><input type="text" class="grid-cell-input" data-row="${idx}" data-col="pack" value="" autocomplete="off"></td>
       <td><input type="text" class="grid-cell-input" style="font-family:var(--font-mono);" data-row="${idx}" data-col="batchNo" value="" autocomplete="off"></td>
+      <td><input type="text" class="grid-cell-input exp" data-row="${idx}" data-col="expiry" value="" placeholder="MM/YY" maxlength="7" autocomplete="off"></td>
       <td><input type="number" class="grid-cell-input num" data-row="${idx}" data-col="qty" value="" step="1" min="0"></td>
       <td><input type="number" class="grid-cell-input num" data-row="${idx}" data-col="mrp" value="" step="0.01" min="0"></td>
       <td><input type="text" class="grid-cell-input amt" data-row="${idx}" data-col="amount" value="" readonly tabindex="-1"></td>
@@ -4657,6 +4782,8 @@
 
   /* ==================== INIT ==================== */
   async function init() {
+    // Always restore current system date on fresh page load / refresh
+    state.lockedBillingDate = todayIso();
     bindEvents();
     await DB.init();
     try {
