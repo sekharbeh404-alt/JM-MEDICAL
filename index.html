@@ -993,7 +993,6 @@
       });
     },
 
-    // Atomic transaction for saving invoice & deducting batch stock together
     async saveInvoiceWithStockTx(payload, loadedInvoiceNo, stockDeltas) {
       if (this.useMemory) {
         const snapM = cloneObj(this.mem.medicines), snapI = cloneObj(this.mem.invoices);
@@ -1072,7 +1071,6 @@
       });
     },
 
-    // Atomic transaction for deleting saved invoice & restoring its stock
     async deleteInvoiceWithStockRestoreTx(invoiceNo, restores) {
       if (this.useMemory) {
         for (const d of restores) {
@@ -1245,7 +1243,6 @@
     return { gstType, isGst: gstType === "GST", taxMode: document.getElementById("inv-tax-mode").value };
   }
 
-  // GST-INCLUSIVE MRP + TABLET-WISE CALCULATION
   function calcRow(r, isGst, taxMode) {
     const enteredQty = Number(r.qty) || 0;
     const free = Number(r.free) || 0;
@@ -2174,7 +2171,6 @@
     const prevNo = state.lastPrintedInvoiceNo;
     state.lastPrintedInvoiceNo = null;
     closeModal("modal-print");
-    // Open fresh blank bill, preserve locked billing date, place cursor in Party / Cust (Patient Name)
     await newBill(true, "cust-name");
     showToast("Bill " + (prevNo || "") + " saved in history. Ready for new bill " + document.getElementById("inv-no").value + ".", "success");
   }
@@ -2301,7 +2297,7 @@
     state.dirty = true; updateTealModeStrip(); closeModal("modal-customer"); focusGridCell(state.activeRow, "name");
   }
 
-  /* ==================== CATALOGUE & AUTOMATIC BATCH MANAGEMENT ==================== */
+  /* ==================== CATALOGUE & CONTINUOUS MULTI-MEDICINE ENTRY ==================== */
   function clearCatForm() {
     document.getElementById("cat-id").value = "";
     document.getElementById("cat-batch-mode").value = "new";
@@ -2403,6 +2399,7 @@
         }).join("");
   }
 
+  // Save Medicine / Batch — keeps Medicine Item Master popup OPEN, resets form, and focuses Product Name inside popup
   async function saveCatalogueItem() {
     let idRaw = document.getElementById("cat-id").value;
     const batchMode = document.getElementById("cat-batch-mode").value;
@@ -2422,10 +2419,9 @@
     const stock = stockStr === "" ? 0 : Number(stockStr);
 
     if (!name) { showToast("Product Name is required.", "error"); document.getElementById("cat-name").focus(); return; }
-    if (!Number.isFinite(gstRate) || gstRate < 0 || gstRate > 100) { showToast("GST% must be 0 to 100.", "error"); return; }
-    if (!Number.isFinite(stock) || stock < 0) { showToast("Stock quantity cannot be negative.", "error"); return; }
+    if (!Number.isFinite(gstRate) || gstRate < 0 || gstRate > 100) { showToast("GST% must be 0 to 100.", "error"); document.getElementById("cat-gst").focus(); return; }
+    if (!Number.isFinite(stock) || stock < 0) { showToast("Stock quantity cannot be negative.", "error"); document.getElementById("cat-stock").focus(); return; }
 
-    // Prevent duplicate medicine records automatically
     let existingMed = null;
     if (idRaw) {
       existingMed = state.medicines.find((m) => String(m.id) === String(idRaw)) || null;
@@ -2442,8 +2438,8 @@
     if (hasBatchInput) {
       const mrp = mrpStr === "" ? 0 : Number(mrpStr);
       const purchasePrice = purStr === "" ? "" : round2(Number(purStr));
-      if (!Number.isFinite(mrp) || mrp < 0) { showToast("M.R.P./S cannot be negative.", "error"); return; }
-      if (purchasePrice !== "" && (!Number.isFinite(purchasePrice) || purchasePrice < 0)) { showToast("Purchase price cannot be negative.", "error"); return; }
+      if (!Number.isFinite(mrp) || mrp < 0) { showToast("M.R.P./S cannot be negative.", "error"); document.getElementById("cat-mrp").focus(); return; }
+      if (purchasePrice !== "" && (!Number.isFinite(purchasePrice) || purchasePrice < 0)) { showToast("Purchase price cannot be negative.", "error"); document.getElementById("cat-purchase").focus(); return; }
 
       const newBatch = { batchNo, expiry, mrp: round2(mrp), rate: round2(mrp), purchasePrice, stock: round2(stock) };
 
@@ -2454,7 +2450,6 @@
       } else if (batchNo) {
         const sameIdx = batches.findIndex((b) => String(b.batchNo || "").toLowerCase() === batchNo.toLowerCase());
         if (sameIdx >= 0) {
-          // Same batch number on same medicine: update metadata and add incoming stock if adding batch
           if (batchMode === "addBatch" || existingMed) {
             batches[sameIdx].expiry = expiry || batches[sameIdx].expiry;
             if (mrpStr !== "") { batches[sameIdx].mrp = round2(mrp); batches[sameIdx].rate = round2(mrp); }
@@ -2464,7 +2459,6 @@
             batches[sameIdx] = newBatch;
           }
         } else {
-          // Separate new batch kept distinct from existing batches
           batches.push(newBatch);
         }
       } else {
@@ -2487,16 +2481,12 @@
     try {
       await DB.put("medicines", record);
       state.medicines = await DB.getAll("medicines");
+      // Reset all medicine entry fields (keep catalogue search filter intact) and keep popup OPEN
       clearCatForm();
       renderCatTable();
-      closeModal("modal-catalogue");
-
-      // Automatically move cursor to main billing Product Name search field
-      let targetRow = state.activeRow >= 0 && state.rows[state.activeRow] && !state.rows[state.activeRow].name.trim()
-        ? state.activeRow
-        : state.rows.findIndex((r) => !r.name.trim());
-      if (targetRow < 0) { state.rows.push(createEmptyRow()); targetRow = state.rows.length - 1; renderGrid(); }
-      focusGridCell(targetRow, "name");
+      // Return focus immediately to Product Name inside the Medicine Item Master popup
+      const catNameEl = document.getElementById("cat-name");
+      catNameEl.focus();
       showToast(existingMed ? ("Saved batch under existing medicine: " + record.name) : ("Saved new medicine: " + record.name), "success");
     } catch (err) {
       showToast("Save failed: " + (err.message || "Storage error"), "error");
@@ -2618,7 +2608,6 @@
     document.getElementById("btn-menu-store").addEventListener("click", openStoreModal);
     document.getElementById("btn-menu-backup").addEventListener("click", openBackupModal);
 
-    // Manual Billing Date Lock
     const dateInput = document.getElementById("inv-date");
     const onDateChange = () => {
       if (dateInput.value) state.lockedBillingDate = dateInput.value;
@@ -2632,11 +2621,9 @@
       document.getElementById(id).addEventListener("input", () => { state.dirty = true; updateTealModeStrip(); });
     });
 
-    // Quick Enter flow across customer header into product grid
     document.getElementById("cust-name").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); document.getElementById("cust-mobile").focus(); } });
     document.getElementById("cust-mobile").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); document.getElementById("cust-address").focus(); } });
 
-    // Doctor Name & Address Autocomplete (first-letter live suggestions, never auto-replaces without selection)
     const bindFieldAc = (elId, type, nextFocusFn) => {
       const el = document.getElementById(elId);
       el.addEventListener("input", () => {
@@ -2679,7 +2666,6 @@
     document.getElementById("inv-gst-type").addEventListener("change", () => { state.dirty = true; renderGrid(); updateTealModeStrip(); });
     document.getElementById("inv-tax-mode").addEventListener("change", () => { state.dirty = true; renderGrid(); updateTealModeStrip(); });
 
-    // Spreadsheet Grid Events
     const tbody = document.getElementById("grid-tbody");
     tbody.addEventListener("focusin", (e) => {
       const inp = e.target.closest(".grid-cell-input");
@@ -2770,7 +2756,6 @@
       if (!e.target.closest("#field-ac-popup") && e.target !== document.getElementById("inv-doctor") && e.target !== document.getElementById("cust-address")) closeFieldAutocomplete();
     });
 
-    // Item Detail Strip
     document.getElementById("strip-unit").addEventListener("change", (e) => { const r = state.rows[state.activeRow]; if (r) { r.unitMode = e.target.value === "STRIP" ? "STRIP" : "UNIT"; state.dirty = true; updateRowAmountCell(state.activeRow); updateTealModeStrip(); } });
     document.getElementById("strip-mfr").addEventListener("input", (e) => { const r = state.rows[state.activeRow]; if (r) { r.manufacturer = e.target.value; state.dirty = true; updateTealModeStrip(); } });
     document.getElementById("strip-exp").addEventListener("input", (e) => {
@@ -2788,7 +2773,6 @@
     document.getElementById("btn-strip-addrow").addEventListener("click", () => { state.rows.push(createEmptyRow()); state.activeRow = state.rows.length - 1; renderGrid(); focusGridCell(state.activeRow, "name"); });
     document.getElementById("btn-strip-delrow").addEventListener("click", deleteActiveRow);
 
-    // Bottom 11 Action Bar Buttons
     document.getElementById("btn-act-next").addEventListener("click", actionNext);
     document.getElementById("btn-act-modify").addEventListener("click", () => saveOrModifyBill());
     document.getElementById("btn-act-print").addEventListener("click", openPrintForCurrentBill);
@@ -2803,7 +2787,6 @@
 
     window.addEventListener("afterprint", handleAfterPrint);
 
-    // Summary Payment & Charges
     document.getElementById("pay-mode").addEventListener("change", () => { state.amountReceivedManual = false; state.dirty = true; updateTotalsUI(); updateTealModeStrip(); });
     document.getElementById("pay-received").addEventListener("input", () => { state.amountReceivedManual = true; state.dirty = true; updateBalanceDisplay(); updateTealModeStrip(); });
     document.getElementById("btn-pay-full").addEventListener("click", () => {
@@ -2813,11 +2796,9 @@
     });
     document.getElementById("add-charges").addEventListener("input", () => { state.dirty = true; updateTotalsUI(); updateTealModeStrip(); });
 
-    // Print Modal
     document.querySelectorAll("[data-pick-paper]").forEach((b) => b.addEventListener("click", () => updatePrintPreviewPaper(b.dataset.pickPaper)));
     document.getElementById("btn-do-print").addEventListener("click", executeBrowserPrint);
 
-    // View Bills Modal
     document.getElementById("view-q").addEventListener("input", renderViewTable);
     document.getElementById("view-date").addEventListener("change", renderViewTable);
     document.getElementById("view-pay").addEventListener("change", renderViewTable);
@@ -2840,7 +2821,6 @@
       }
     });
 
-    // Stock View Modal
     document.getElementById("stock-filter").addEventListener("input", renderStockTable);
     document.getElementById("stock-status-filter").addEventListener("change", renderStockTable);
     document.getElementById("btn-stock-clear").addEventListener("click", () => { document.getElementById("stock-filter").value = ""; document.getElementById("stock-status-filter").value = "ALL"; renderStockTable(); });
@@ -2861,7 +2841,6 @@
       }
     });
 
-    // Amendment, Email, Customer Modals
     document.getElementById("btn-amend-apply").addEventListener("click", async () => {
       state.notes = document.getElementById("amend-notes").value.trim();
       const reason = document.getElementById("amend-reason").value.trim();
@@ -2900,7 +2879,6 @@
     });
     document.getElementById("btn-set-walkin").addEventListener("click", () => selectCustomerForBill({ name: "Walk-in Customer", mobile: "", address: "" }));
 
-    // Catalogue Modal & Live Suggestions
     ["cat-name", "cat-salt", "cat-mfr", "cat-barcode"].forEach((id) => {
       document.getElementById(id).addEventListener("input", (e) => showCatSuggestions(e.target.value));
     });
@@ -2941,7 +2919,6 @@
     document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => closeModal(b.dataset.close)));
     document.querySelectorAll(".modal-backdrop").forEach((bd) => bd.addEventListener("click", (e) => { if (e.target === bd) bd.classList.remove("open"); }));
 
-    // Global Keyboard Shortcuts
     document.addEventListener("keydown", (e) => {
       if (e.key === "F2") { e.preventDefault(); closeAllModals(); newBill(false, "cust-name"); }
       else if (e.key === "F3") {
@@ -2975,7 +2952,7 @@
 
   /* ==================== INIT ==================== */
   async function init() {
-    state.lockedBillingDate = todayIso(); // Browser refresh always restores current system date
+    state.lockedBillingDate = todayIso();
     bindEvents();
     await DB.init();
     try {
@@ -3002,7 +2979,6 @@
       state.doctors = docs;
       state.addresses = addrs;
 
-      // Backfill doctor & address autocomplete stores from existing saved invoices/customers without duplicating
       for (const inv of invs) {
         if (inv.doctorName) await saveDoctorIfNew(inv.doctorName);
         if (inv.customerAddress) await saveAddressIfNew(inv.customerAddress);
