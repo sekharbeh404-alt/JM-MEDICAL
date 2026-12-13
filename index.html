@@ -822,7 +822,7 @@
     }
   };
 
-  /* ==================== UTILITIES & STOCK UNIT CONVERSION ==================== */
+  /* ==================== UTILITIES, BILL-DATE EXPIRY VALIDATION & STOCK CONVERSION ==================== */
   function cloneObj(o) { return JSON.parse(JSON.stringify(o)); }
   function round2(n) { return Math.round((Number(n) + Number.EPSILON) * 100) / 100; }
   function fmt(n) { const v = Number(n); return Number.isFinite(v) ? v.toFixed(2) : "0.00"; }
@@ -830,16 +830,47 @@
   function todayIso() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
   function fmtDate(iso) { if (!iso) return ""; const p = iso.split("-"); return p.length === 3 ? (p[2] + "-" + p[1] + "-" + p[0]) : iso; }
   function fmtTimeShort(isoTs) { if (!isoTs) return "—"; const d = new Date(isoTs); return isNaN(d.getTime()) ? "—" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
-  function isExpiredStr(exp) {
-    if (!exp || !exp.trim()) return false;
-    const m = exp.trim().match(/^(\d{1,2})\s*[/\-]\s*(\d{2}|\d{4})$/);
-    if (!m) return false;
-    const mo = parseInt(m[1], 10); let yr = parseInt(m[2], 10);
-    if (mo < 1 || mo > 12) return false;
-    if (yr < 100) yr += 2000;
-    const now = new Date();
-    return yr < now.getFullYear() || (yr === now.getFullYear() && mo < now.getMonth() + 1);
+
+  // Returns the currently selected invoice Bill Date (YYYY-MM-DD) for expiry validation
+  function getActiveBillDateIso() {
+    const el = document.getElementById("inv-date");
+    return (el && el.value) ? el.value : (state.lockedBillingDate || todayIso());
   }
+
+  // Parses YYYY-MM-DD as local midnight Date object for exact full-date comparison
+  function parseIsoDateLocal(isoStr) {
+    if (isoStr && /^\d{4}-\d{2}-\d{2}$/.test(isoStr)) {
+      const [y, m, d] = isoStr.split("-").map(Number);
+      return new Date(y, m - 1, d, 0, 0, 0, 0);
+    }
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+  }
+
+  // Parses MM/YY or MM/YYYY expiry into the LAST calendar day of that expiry month (23:59:59.999)
+  function getExpiryEndDate(exp) {
+    if (!exp || !String(exp).trim()) return null;
+    const m = String(exp).trim().match(/^(\d{1,2})\s*[/\-]\s*(\d{2}|\d{4})$/);
+    if (!m) return null;
+    const mo = parseInt(m[1], 10);
+    let yr = parseInt(m[2], 10);
+    if (mo < 1 || mo > 12) return null;
+    if (yr < 100) yr += 2000;
+    return new Date(yr, mo, 0, 23, 59, 59, 999);
+  }
+
+  // Compares complete expiry date (last day of expiry month) against the invoice Bill Date (NOT system date).
+  // Bill April 2026 + Exp 11/26 -> false (ALLOW)
+  // Bill April 2026 + Exp 04/26 -> false (ALLOW through 30 April 2026)
+  // Bill April 2026 + Exp 03/26 -> true  (REJECT)
+  // Bill Dec 2026   + Exp 11/26 -> true  (REJECT)
+  function isExpiredStr(exp, billDateIso) {
+    const expEnd = getExpiryEndDate(exp);
+    if (!expEnd) return false;
+    const billDate = parseIsoDateLocal(billDateIso || getActiveBillDateIso());
+    return billDate.getTime() > expEnd.getTime();
+  }
+
   function getStripPackSize(packStr) {
     const raw = String(packStr || "").trim().toLowerCase();
     if (!raw) return 1;
@@ -868,9 +899,10 @@
     if (compact) return loose === 0 ? (whole + " str / " + units + " " + tW) : (whole + " str + " + loose + " (" + units + " " + tW + ")");
     return loose === 0 ? (whole + " " + sW + " (" + units + " " + tW + ")") : (whole + " " + sW + " + " + loose + " " + uW + " (" + units + " " + tW + ")");
   }
-  function getMedTotalStock(med, excludeExpired) {
+  function getMedTotalStock(med, excludeExpired, billDateIso) {
     if (!med || !Array.isArray(med.batches)) return 0;
-    return med.batches.reduce((acc, b) => (excludeExpired && isExpiredStr(b.expiry)) ? acc : round2(acc + (Number(b.stock) || 0)), 0);
+    const refDate = billDateIso || getActiveBillDateIso();
+    return med.batches.reduce((acc, b) => (excludeExpired && isExpiredStr(b.expiry, refDate)) ? acc : round2(acc + (Number(b.stock) || 0)), 0);
   }
   async function migrateLegacyMedicineStock(meds) {
     let changed = false;
@@ -1035,10 +1067,10 @@
   function ensureTrailingBlankRow() { if (!state.rows.length || String(state.rows[state.rows.length - 1].name || "").trim() !== "") state.rows.push(createEmptyRow()); }
 
   function renderGrid() {
-    const { isGst, taxMode } = getBillFlags(), tbody = document.getElementById("grid-tbody");
+    const { isGst, taxMode } = getBillFlags(), tbody = document.getElementById("grid-tbody"), billDate = getActiveBillDateIso();
     let html = "";
     state.rows.forEach((r, idx) => {
-      const c = calcRow(r, isGst, taxMode), expBad = isExpiredStr(r.expiry), dMrp = r.name || r.mrp ? (r.mrp || r.rate || "") : "";
+      const c = calcRow(r, isGst, taxMode), expBad = isExpiredStr(r.expiry, billDate), dMrp = r.name || r.mrp ? (r.mrp || r.rate || "") : "";
       html += `<tr data-row="${idx}" class="${idx === state.activeRow ? "active-row" : ""}">
         <td><input type="text" class="grid-cell-input" data-row="${idx}" data-col="name" value="${esc(r.name)}" placeholder="${idx === state.rows.length - 1 ? "Type product / salt / barcode [F3]" : ""}" autocomplete="off"></td>
         <td><input type="text" class="grid-cell-input" data-row="${idx}" data-col="pack" value="${esc(r.pack)}" autocomplete="off"></td>
@@ -1064,11 +1096,11 @@
   }
   function updateActiveRowBreakdown(c) { document.getElementById("strip-row-breakdown").textContent = (!c || !c.name) ? "Taxable: 0.00 | GST(Incl): 0.00 | Net: 0.00" : ("Taxable: " + fmt(c.taxable) + " | GST(Incl): " + fmt(c.totalTax) + " | Net: " + fmt(c.lineTotal)); }
   function updateActiveRowStockPill(r) {
-    const pill = document.getElementById("strip-stock-pill"), { med, batch } = findCatalogueMatchForRow(r);
+    const pill = document.getElementById("strip-stock-pill"), { med, batch } = findCatalogueMatchForRow(r), billDate = getActiveBillDateIso();
     if (!med) { pill.textContent = "Stock: —"; pill.className = "stock-pill"; return; }
-    const tot = getMedTotalStock(med, true);
+    const tot = getMedTotalStock(med, true, billDate);
     if (batch) {
-      const bStk = Number(batch.stock) || 0, exp = isExpiredStr(batch.expiry);
+      const bStk = Number(batch.stock) || 0, exp = isExpiredStr(batch.expiry, billDate);
       pill.textContent = exp ? ("EXPIRED (" + batch.expiry + ")") : ("Batch: " + formatStockText(bStk, med.pack, true));
       pill.className = "stock-pill" + (exp || bStk <= 0 ? " out" : (bStk <= 10 ? " low" : ""));
     } else {
@@ -1087,14 +1119,14 @@
     document.getElementById("strip-row-tag").textContent = "Row #" + (state.activeRow + 1);
     document.getElementById("strip-unit").value = r.unitMode === "STRIP" ? "STRIP" : "UNIT";
     document.getElementById("strip-mfr").value = r.manufacturer || "";
-    const expEl = document.getElementById("strip-exp"); expEl.value = r.expiry || ""; expEl.classList.toggle("exp-bad", isExpiredStr(r.expiry));
+    const expEl = document.getElementById("strip-exp"); expEl.value = r.expiry || ""; expEl.classList.toggle("exp-bad", isExpiredStr(r.expiry, getActiveBillDateIso()));
     document.getElementById("strip-disc").value = r.discPct != null ? r.discPct : 0;
     const gstEl = document.getElementById("strip-gst"); gstEl.value = r.gstPct != null ? r.gstPct : 5; gstEl.disabled = !isGst;
     document.getElementById("strip-salt").textContent = r.salt || "—";
     updateActiveRowBreakdown(c); updateActiveRowStockPill(r);
   }
   function syncRowExpiryHighlight(rowIdx, expVal) {
-    const bad = isExpiredStr(expVal);
+    const bad = isExpiredStr(expVal, getActiveBillDateIso());
     const ge = document.querySelector(`#grid-tbody input[data-row="${rowIdx}"][data-col="expiry"]`), gb = document.querySelector(`#grid-tbody input[data-row="${rowIdx}"][data-col="batchNo"]`);
     if (ge) ge.classList.toggle("expired-cell", bad); if (gb) gb.classList.toggle("expired-cell", bad);
     if (rowIdx === state.activeRow) { const se = document.getElementById("strip-exp"); if (se && document.activeElement !== se) se.value = expVal; if (se) se.classList.toggle("exp-bad", bad); }
@@ -1141,43 +1173,43 @@
     pop.style.top = top + "px"; pop.style.left = left + "px";
   }
   function openProductPopup(rowIdx, query, anchorEl) {
-    const q = (query || "").trim().toLowerCase();
+    const q = (query || "").trim().toLowerCase(), billDate = getActiveBillDateIso();
     const matches = state.medicines.filter((m) => !q || [m.name, m.salt, m.manufacturer, m.barcode, m.pack].join(" ").toLowerCase().includes(q)).slice(0, 30);
     state.popup = { open: true, type: "product", rowIdx, items: matches, selIdx: matches.length ? 0 : -1 };
     const pop = document.getElementById("grid-popup");
     const body = !matches.length ? `<tr><td colspan="8" style="padding:6px;color:#555;">No match for "${esc(query)}". Press Enter to enter manually.</td></tr>` : matches.map((m, i) => {
-      const batches = Array.isArray(m.batches) ? m.batches : [], vb = batches.find((b) => !isExpiredStr(b.expiry) && (Number(b.stock) || 0) > 0) || batches[0] || null;
-      const stk = getMedTotalStock(m, true), allExp = batches.length > 0 && batches.every((b) => isExpiredStr(b.expiry));
+      const batches = Array.isArray(m.batches) ? m.batches : [], vb = batches.find((b) => !isExpiredStr(b.expiry, billDate) && (Number(b.stock) || 0) > 0) || batches[0] || null;
+      const stk = getMedTotalStock(m, true, billDate), allExp = batches.length > 0 && batches.every((b) => isExpiredStr(b.expiry, billDate));
       const css = allExp || stk <= 0 ? "color:#b80000;font-weight:700;" : (stk <= 10 ? "color:#9a5200;font-weight:700;" : "color:#006400;font-weight:700;");
       return `<tr data-pop-idx="${i}" class="${i === 0 ? "sel" : ""} ${allExp ? "row-disabled" : ""}"><td><strong>${esc(m.name)}</strong><br><span style="font-size:10px;opacity:0.8;">${esc(m.salt || "")}</span></td><td>${esc(m.pack || "—")}</td><td>${esc(m.manufacturer || "—")}</td><td style="font-family:var(--font-mono);">${vb ? esc(vb.batchNo || "—") : "—"}</td><td style="font-family:var(--font-mono);">${vb ? esc(vb.expiry || "—") : "—"}</td><td style="text-align:right;font-family:var(--font-mono);${i === 0 ? "" : css}">${allExp ? "EXPIRED" : esc(formatStockText(stk, m.pack, true))}</td><td style="text-align:right;font-family:var(--font-mono);">${vb ? fmt(vb.mrp || vb.rate || 0) : "—"}</td><td style="text-align:right;font-family:var(--font-mono);">${fmt(m.gstRate || 0)}%</td></tr>`;
     }).join("");
-    pop.innerHTML = `<div class="popup-hdr"><span>ITEM LIST (Name / Salt / Barcode)</span><span>Enter: Select | Esc: Close</span></div><table class="popup-tbl"><thead><tr><th>PRODUCT / SALT</th><th>PACK</th><th>MFR</th><th>BATCH</th><th>EXP</th><th style="text-align:right;">AVAIL STOCK</th><th style="text-align:right;">M.R.P./S</th><th style="text-align:right;">GST%</th></tr></thead><tbody>${body}</tbody></table>`;
+    pop.innerHTML = `<div class="popup-hdr"><span>ITEM LIST (Bill Date: ${esc(fmtDate(billDate))})</span><span>Enter: Select | Esc: Close</span></div><table class="popup-tbl"><thead><tr><th>PRODUCT / SALT</th><th>PACK</th><th>MFR</th><th>BATCH</th><th>EXP</th><th style="text-align:right;">AVAIL STOCK</th><th style="text-align:right;">M.R.P./S</th><th style="text-align:right;">GST%</th></tr></thead><tbody>${body}</tbody></table>`;
     positionPopup(anchorEl); pop.classList.add("open");
   }
   function openBatchPopup(rowIdx, anchorEl) {
-    const r = state.rows[rowIdx]; if (!r) return;
+    const r = state.rows[rowIdx], billDate = getActiveBillDateIso(); if (!r) return;
     const med = state.medicines.find((m) => (r.medId && m.id === r.medId) || (r.name && m.name.toLowerCase() === r.name.toLowerCase()));
     if (!med || !Array.isArray(med.batches) || !med.batches.length) { closePopup(); return; }
     state.popup = { open: true, type: "batch", rowIdx, items: med.batches, selIdx: 0 };
     const pop = document.getElementById("grid-popup");
     const rowsHtml = med.batches.map((b, i) => {
-      const exp = isExpiredStr(b.expiry), stk = Number(b.stock) || 0;
+      const exp = isExpiredStr(b.expiry, billDate), stk = Number(b.stock) || 0;
       return `<tr data-pop-idx="${i}" class="${i === 0 ? "sel" : ""} ${exp || stk <= 0 ? "row-disabled" : ""}"><td style="font-family:var(--font-mono);font-weight:700;">${esc(b.batchNo || "—")}</td><td style="font-family:var(--font-mono);${exp ? "color:red;font-weight:700;" : ""}">${esc(b.expiry || "—")}</td><td style="text-align:right;font-family:var(--font-mono);">${fmt(b.mrp || b.rate || 0)}</td><td style="text-align:right;font-family:var(--font-mono);font-weight:700;">${esc(formatStockText(stk, med.pack, true))}</td><td style="text-align:center;font-weight:700;">${exp ? "EXPIRED" : (stk <= 0 ? "OUT" : "OK")}</td></tr>`;
     }).join("");
-    pop.innerHTML = `<div class="popup-hdr"><span>BATCHES — ${esc(med.name)} (Total: ${esc(formatStockText(getMedTotalStock(med, true), med.pack, true))})</span><span>Enter: Pick</span></div><table class="popup-tbl"><thead><tr><th>BATCH NO</th><th>EXPIRY</th><th style="text-align:right;">M.R.P./S</th><th style="text-align:right;">STOCK</th><th style="text-align:center;">STATUS</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
+    pop.innerHTML = `<div class="popup-hdr"><span>BATCHES — ${esc(med.name)} (Valid on ${esc(fmtDate(billDate))}: ${esc(formatStockText(getMedTotalStock(med, true, billDate), med.pack, true))})</span><span>Enter: Pick</span></div><table class="popup-tbl"><thead><tr><th>BATCH NO</th><th>EXPIRY</th><th style="text-align:right;">M.R.P./S</th><th style="text-align:right;">STOCK</th><th style="text-align:center;">STATUS</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
     positionPopup(anchorEl); pop.classList.add("open");
   }
   function closePopup() { document.getElementById("grid-popup").classList.remove("open"); state.popup.open = false; state.popup.items = []; }
   function highlightPopupRow() { document.querySelectorAll("#grid-popup tbody tr[data-pop-idx]").forEach((tr, i) => { tr.classList.toggle("sel", i === state.popup.selIdx); if (i === state.popup.selIdx) tr.scrollIntoView({ block: "nearest" }); }); }
 
   function applyProductSelection(rowIdx, med, prefBatch) {
-    const r = state.rows[rowIdx]; if (!r || !med) return;
-    const batches = Array.isArray(med.batches) ? med.batches : [], sellable = batches.filter((b) => !isExpiredStr(b.expiry) && (Number(b.stock) || 0) > 0);
+    const r = state.rows[rowIdx], billDate = getActiveBillDateIso(); if (!r || !med) return;
+    const batches = Array.isArray(med.batches) ? med.batches : [], sellable = batches.filter((b) => !isExpiredStr(b.expiry, billDate) && (Number(b.stock) || 0) > 0);
     if (prefBatch) {
-      if (isExpiredStr(prefBatch.expiry)) { showToast("Expired batch cannot be sold!", "error"); return; }
+      if (isExpiredStr(prefBatch.expiry, billDate)) { showToast("Batch " + (prefBatch.batchNo || "") + " (Exp: " + prefBatch.expiry + ") expired before bill date " + fmtDate(billDate) + "!", "error"); return; }
       if ((Number(prefBatch.stock) || 0) <= 0) { showToast("Batch is out of stock!", "error"); return; }
     } else if (batches.length > 0 && !sellable.length) {
-      showToast(batches.every((b) => isExpiredStr(b.expiry)) ? "Cannot sell " + med.name + ": all batches are EXPIRED!" : "Cannot sell " + med.name + ": stock is 0!", "error");
+      showToast(batches.every((b) => isExpiredStr(b.expiry, billDate)) ? "Cannot sell " + med.name + ": all batches expired before bill date " + fmtDate(billDate) + "!" : "Cannot sell " + med.name + ": stock is 0!", "error");
       return;
     }
     r.name = med.name || ""; r.pack = med.pack || ""; r.salt = med.salt || ""; r.manufacturer = med.manufacturer || ""; r.hsn = med.hsn || "";
@@ -1190,8 +1222,8 @@
     else focusGridCell(rowIdx, "qty");
   }
   function applyBatchSelection(rowIdx, batch) {
-    const r = state.rows[rowIdx]; if (!r || !batch) return;
-    if (isExpiredStr(batch.expiry)) { showToast("Expired batch " + (batch.batchNo || "") + " cannot be sold!", "error"); return; }
+    const r = state.rows[rowIdx], billDate = getActiveBillDateIso(); if (!r || !batch) return;
+    if (isExpiredStr(batch.expiry, billDate)) { showToast("Batch " + (batch.batchNo || "") + " (Exp: " + batch.expiry + ") expired before bill date " + fmtDate(billDate) + "!", "error"); return; }
     if ((Number(batch.stock) || 0) <= 0) { showToast("Batch " + (batch.batchNo || "") + " has 0 stock!", "error"); return; }
     const p = round2(batch.mrp || batch.rate || 0);
     r.batchNo = batch.batchNo || ""; r.expiry = batch.expiry || ""; r.mrp = p; r.rate = p;
@@ -1238,7 +1270,8 @@
     for (let i = 0; i < inv.items.length; i++) {
       const it = inv.items[i];
       if (!it.name) return { ok: false, msg: "Row #" + (i + 1) + " missing product name." };
-      if (it.expiry && isExpiredStr(it.expiry)) return { ok: false, msg: "Row #" + (i + 1) + " (" + it.name + "): Expired batch (" + it.expiry + ") cannot be sold!" };
+      // Validate batch expiry strictly against the invoice Bill Date (inv.date)
+      if (it.expiry && isExpiredStr(it.expiry, inv.date)) return { ok: false, msg: "Row #" + (i + 1) + " (" + it.name + "): Batch expired (" + it.expiry + ") before bill date (" + fmtDate(inv.date) + ") and cannot be sold!" };
       if (!Number.isFinite(it.qty) || it.qty <= 0) return { ok: false, msg: "Row #" + (i + 1) + ": QTY must be > 0." };
       if (!Number.isFinite(it.mrp) || it.mrp < 0) return { ok: false, msg: "Row #" + (i + 1) + ": M.R.P./S cannot be negative." };
       if (!Number.isFinite(it.discPct) || it.discPct < 0 || it.discPct > 100) return { ok: false, msg: "Row #" + (i + 1) + ": Discount % must be 0 to 100." };
@@ -1444,12 +1477,12 @@
 
   async function openStockModal(initQ) { state.medicines = await DB.getAll("medicines"); document.getElementById("stock-filter").value = initQ || ""; document.getElementById("stock-status-filter").value = "ALL"; renderStockTable(); openModal("modal-stock"); document.getElementById("stock-filter").focus(); }
   function renderStockTable() {
-    const q = document.getElementById("stock-filter").value.trim().toLowerCase(), sf = document.getElementById("stock-status-filter").value;
+    const q = document.getElementById("stock-filter").value.trim().toLowerCase(), sf = document.getElementById("stock-status-filter").value, billDate = getActiveBillDateIso();
     const rows = [], medSet = new Set(); let units = 0, expCnt = 0;
     state.medicines.forEach((m) => {
-      const totStk = getMedTotalStock(m, true), batches = Array.isArray(m.batches) && m.batches.length ? m.batches : [{ batchNo: "", expiry: "", mrp: 0, stock: 0, _empty: true }];
+      const totStk = getMedTotalStock(m, true, billDate), batches = Array.isArray(m.batches) && m.batches.length ? m.batches : [{ batchNo: "", expiry: "", mrp: 0, stock: 0, _empty: true }];
       batches.forEach((b, bIdx) => {
-        const exp = isExpiredStr(b.expiry), stk = Number(b.stock) || 0;
+        const exp = isExpiredStr(b.expiry, billDate), stk = Number(b.stock) || 0;
         if (q && ![m.name, m.pack, m.salt, m.manufacturer, m.barcode, b.batchNo, b.expiry].join(" ").toLowerCase().includes(q)) return;
         if (sf === "AVAILABLE" && (exp || stk <= 0)) return;
         if (sf === "LOW" && (exp || stk <= 0 || stk > 10)) return;
@@ -1493,6 +1526,7 @@
     closeCatSuggestions(); updateCatStockUnitHint();
   }
   function selectExistingMedForNewBatch(med, editBatchIdx) {
+    const billDate = getActiveBillDateIso();
     document.getElementById("cat-id").value = String(med.id); document.getElementById("cat-name").value = med.name || "";
     document.getElementById("cat-pack").value = med.pack || ""; document.getElementById("cat-salt").value = med.salt || "";
     document.getElementById("cat-mfr").value = med.manufacturer || ""; document.getElementById("cat-barcode").value = med.barcode || "";
@@ -1508,22 +1542,22 @@
       document.getElementById("cat-mrp").value = b.mrp != null ? fmt(b.mrp) : "";
       document.getElementById("cat-purchase").value = b.purchasePrice != null && b.purchasePrice !== "" ? fmt(b.purchasePrice) : "";
       document.getElementById("cat-stock").value = String(info.isStrip ? round2(storedUnits / info.packSize) : storedUnits);
-      banner.innerHTML = `<strong>Editing Existing Medicine:</strong> Sellable Stock: <strong>${esc(formatStockText(getMedTotalStock(med, true), med.pack, false))}</strong><br>Batches: ${summary}`;
+      banner.innerHTML = `<strong>Editing Existing Medicine:</strong> Sellable Stock: <strong>${esc(formatStockText(getMedTotalStock(med, true, billDate), med.pack, false))}</strong><br>Batches: ${summary}`;
     } else {
       document.getElementById("cat-batch-mode").value = "addBatch";
       document.getElementById("cat-form-heading").textContent = "Add New Batch to Existing Medicine: " + med.name;
       ["cat-batch","cat-exp","cat-mrp","cat-purchase"].forEach((id) => { document.getElementById(id).value = ""; });
       document.getElementById("cat-stock").value = "0";
-      banner.innerHTML = `<strong>Existing Medicine Selected — Adding New Batch (No Duplicate):</strong> Sellable Stock: <strong>${esc(formatStockText(getMedTotalStock(med, true), med.pack, false))}</strong><br>Current Batches: ${summary}`;
+      banner.innerHTML = `<strong>Existing Medicine Selected — Adding New Batch (No Duplicate):</strong> Sellable Stock: <strong>${esc(formatStockText(getMedTotalStock(med, true, billDate), med.pack, false))}</strong><br>Current Batches: ${summary}`;
     }
     banner.classList.add("open"); closeCatSuggestions(); updateCatStockUnitHint(); document.getElementById("cat-batch").focus();
   }
   function showCatSuggestions(query) {
-    const box = document.getElementById("cat-suggest-box"), q = String(query || "").trim().toLowerCase();
+    const box = document.getElementById("cat-suggest-box"), q = String(query || "").trim().toLowerCase(), billDate = getActiveBillDateIso();
     if (!q || document.getElementById("cat-id").value) { closeCatSuggestions(); return; }
     const matches = state.medicines.filter((m) => [m.name, m.salt, m.manufacturer, m.barcode].join(" ").toLowerCase().includes(q)).slice(0, 10);
     if (!matches.length) { closeCatSuggestions(); return; }
-    box.innerHTML = `<div class="popup-hdr"><span>EXISTING MEDICINES MATCHING "${esc(query)}" — Click to Add New Batch (No Duplicate)</span><span>${matches.length} found</span></div><table class="popup-tbl"><thead><tr><th>Product Name</th><th>Pack</th><th>Manufacturer</th><th style="text-align:right;">Avail Stock</th><th style="text-align:center;">Action</th></tr></thead><tbody>${matches.map((m) => `<tr data-cat-sug-id="${m.id}"><td><strong>${esc(m.name)}</strong> <span style="font-size:10px;color:#444;">${esc(m.salt || "")}</span></td><td>${esc(m.pack || "—")}</td><td>${esc(m.manufacturer || "—")}</td><td style="text-align:right;font-family:var(--font-mono);font-weight:700;">${esc(formatStockText(getMedTotalStock(m, true), m.pack, true))}</td><td style="text-align:center;"><button type="button" class="win-btn-mini" data-cat-sug-pick="${m.id}">+ Add Batch</button></td></tr>`).join("")}</tbody></table>`;
+    box.innerHTML = `<div class="popup-hdr"><span>EXISTING MEDICINES MATCHING "${esc(query)}" — Click to Add New Batch (No Duplicate)</span><span>${matches.length} found</span></div><table class="popup-tbl"><thead><tr><th>Product Name</th><th>Pack</th><th>Manufacturer</th><th style="text-align:right;">Avail Stock</th><th style="text-align:center;">Action</th></tr></thead><tbody>${matches.map((m) => `<tr data-cat-sug-id="${m.id}"><td><strong>${esc(m.name)}</strong> <span style="font-size:10px;color:#444;">${esc(m.salt || "")}</span></td><td>${esc(m.pack || "—")}</td><td>${esc(m.manufacturer || "—")}</td><td style="text-align:right;font-family:var(--font-mono);font-weight:700;">${esc(formatStockText(getMedTotalStock(m, true, billDate), m.pack, true))}</td><td style="text-align:center;"><button type="button" class="win-btn-mini" data-cat-sug-pick="${m.id}">+ Add Batch</button></td></tr>`).join("")}</tbody></table>`;
     box.classList.add("open");
   }
   function closeCatSuggestions() { const b = document.getElementById("cat-suggest-box"); b.classList.remove("open"); b.innerHTML = ""; }
@@ -1533,11 +1567,11 @@
     document.getElementById("cat-name").focus();
   }
   function renderCatTable() {
-    const q = document.getElementById("cat-filter").value.trim().toLowerCase();
+    const q = document.getElementById("cat-filter").value.trim().toLowerCase(), billDate = getActiveBillDateIso();
     const list = state.medicines.filter((m) => !q || [m.name, m.pack, m.salt, m.manufacturer, m.barcode].join(" ").toLowerCase().includes(q));
     document.getElementById("cat-tbody").innerHTML = !list.length ? '<tr><td colspan="8" style="text-align:center;padding:12px;">No medicines found.</td></tr>' : list.map((m) => {
-      const totStk = getMedTotalStock(m, true);
-      const bh = (m.batches && m.batches.length) ? m.batches.map((b) => `<div style="${isExpiredStr(b.expiry) ? "color:var(--text-red);" : ""}"><strong>${esc(b.batchNo || "—")}</strong> | E:${esc(b.expiry || "—")} | MRP:${fmt(b.mrp || b.rate || 0)}${b.purchasePrice != null && b.purchasePrice !== "" ? " | Pur:" + fmt(b.purchasePrice) : ""} | Stk:<strong>${esc(formatStockText(b.stock || 0, m.pack, false))}</strong></div>`).join("") : "<span style='color:#666;'>No batch</span>";
+      const totStk = getMedTotalStock(m, true, billDate);
+      const bh = (m.batches && m.batches.length) ? m.batches.map((b) => `<div style="${isExpiredStr(b.expiry, billDate) ? "color:var(--text-red);" : ""}"><strong>${esc(b.batchNo || "—")}</strong> | E:${esc(b.expiry || "—")} | MRP:${fmt(b.mrp || b.rate || 0)}${b.purchasePrice != null && b.purchasePrice !== "" ? " | Pur:" + fmt(b.purchasePrice) : ""} | Stk:<strong>${esc(formatStockText(b.stock || 0, m.pack, false))}</strong></div>`).join("") : "<span style='color:#666;'>No batch</span>";
       return `<tr><td><strong>${esc(m.name)}</strong><br><span style="font-size:10px;color:#444;">${esc(m.salt || "—")}</span></td><td>${esc(m.pack || "—")}</td><td>${esc(m.manufacturer || "—")}</td><td style="font-family:var(--font-mono);">${esc(m.barcode || "—")}</td><td style="font-family:var(--font-mono);font-size:10.5px;">${bh}</td><td style="font-family:var(--font-mono);font-weight:700;${totStk <= 0 ? "color:var(--text-red);" : "color:var(--text-green);"}">${esc(formatStockText(totStk, m.pack, false))}</td><td style="text-align:right;font-family:var(--font-mono);">${fmt(m.gstRate || 0)}%</td><td style="text-align:center;white-space:nowrap;"><button type="button" class="win-btn-mini" data-cact="addbatch" data-id="${m.id}">+Batch</button> <button type="button" class="win-btn-mini" data-cact="bill" data-id="${m.id}">Bill</button> <button type="button" class="win-btn-mini" data-cact="edit" data-id="${m.id}">Edit</button> <button type="button" class="win-btn-mini" style="color:var(--text-red);" data-cact="del" data-id="${m.id}">Del</button></td></tr>`;
     }).join("");
   }
@@ -1599,7 +1633,6 @@
     try {
       await DB.put("medicines", record);
       state.medicines = await DB.getAll("medicines");
-      // Keep Medicine Item Master popup OPEN, reset form, update list, focus Product Name inside popup
       clearCatForm();
       renderCatTable();
       document.getElementById("cat-name").focus();
@@ -1672,8 +1705,14 @@
     document.getElementById("btn-menu-store").addEventListener("click", openStoreModal);
     document.getElementById("btn-menu-backup").addEventListener("click", openBackupModal);
 
+    // Changing Bill Date locks date AND re-evaluates all row expiry checks against the new Bill Date
     const dateInput = document.getElementById("inv-date");
-    const onDateChange = () => { if (dateInput.value) state.lockedBillingDate = dateInput.value; state.dirty = true; updateTealModeStrip(); };
+    const onDateChange = () => {
+      if (dateInput.value) state.lockedBillingDate = dateInput.value;
+      state.dirty = true;
+      renderGrid();
+      updateTealModeStrip();
+    };
     dateInput.addEventListener("change", onDateChange); dateInput.addEventListener("input", onDateChange);
     ["inv-no","cust-name","cust-mobile"].forEach((id) => document.getElementById(id).addEventListener("input", () => { state.dirty = true; updateTealModeStrip(); }));
     document.getElementById("cust-name").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); document.getElementById("cust-mobile").focus(); } });
